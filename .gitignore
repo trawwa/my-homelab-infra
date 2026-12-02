@@ -1,1 +1,10 @@
 apps/homelable/secrets.env
+
+# Local monitoring stack
+.env
+.DS_Store
+*.log
+
+# Local-only alerting configuration and credentials
+/alertmanager/alertmanager.yml
+/secrets/telegram_bot_token
