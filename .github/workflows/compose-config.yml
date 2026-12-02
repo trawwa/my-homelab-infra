@@ -50,7 +50,32 @@ jobs:
           cp .env.example .env
           sed -i 's/^GRAFANA_PASSWORD=.*/GRAFANA_PASSWORD=ci-validation-only-not-a-secret/' .env
       - name: Start Linux stack and wait for health checks
-        run: docker compose --profile linux-host-metrics up -d --wait --wait-timeout 180
+        shell: bash
+        run: |
+          set -euo pipefail
+          wait_for_stack() {
+            for attempt in $(seq 1 60); do
+              ready=1
+              for service in demo-web prometheus grafana uptime-kuma node-exporter; do
+                cid="$(docker compose ps -q "$service")"
+                if [ -z "$cid" ]; then ready=0; continue; fi
+                if [ "$service" = "node-exporter" ]; then
+                  state="$(docker inspect --format '{{.State.Status}}' "$cid")"
+                  [ "$state" = "running" ] || ready=0
+                else
+                  state="$(docker inspect --format '{{.State.Health.Status}}' "$cid")"
+                  [ "$state" = "healthy" ] || ready=0
+                fi
+              done
+              [ "$ready" = "1" ] && return 0
+              sleep 3
+            done
+            docker compose ps
+            docker compose logs --no-color
+            return 1
+          }
+          docker compose --profile linux-host-metrics up -d
+          wait_for_stack
       - name: Verify health and HTTP endpoints
         shell: bash
         run: |
@@ -103,7 +128,24 @@ jobs:
           docker compose exec -T --user root grafana sh -c 'echo persisted > /var/lib/grafana/.ci-persistence-marker'
           docker compose exec -T --user root uptime-kuma sh -c 'echo persisted > /app/data/.ci-persistence-marker'
           docker compose down
-          docker compose --profile linux-host-metrics up -d --wait --wait-timeout 180
+          docker compose --profile linux-host-metrics up -d
+          for attempt in $(seq 1 60); do
+            ready=1
+            for service in demo-web prometheus grafana uptime-kuma node-exporter; do
+              cid="$(docker compose ps -q "$service")"
+              if [ -z "$cid" ]; then ready=0; continue; fi
+              if [ "$service" = "node-exporter" ]; then
+                state="$(docker inspect --format '{{.State.Status}}' "$cid")"
+                [ "$state" = "running" ] || ready=0
+              else
+                state="$(docker inspect --format '{{.State.Health.Status}}' "$cid")"
+                [ "$state" = "healthy" ] || ready=0
+              fi
+            done
+            [ "$ready" = "1" ] && break
+            sleep 3
+          done
+          test "$ready" = "1" || { docker compose ps; docker compose logs --no-color; exit 1; }
           docker compose exec -T --user root grafana sh -c 'test "$(cat /var/lib/grafana/.ci-persistence-marker)" = persisted'
           docker compose exec -T --user root uptime-kuma sh -c 'test "$(cat /app/data/.ci-persistence-marker)" = persisted'
       - name: Collect logs on failure
