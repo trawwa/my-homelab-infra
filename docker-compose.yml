@@ -57,6 +57,7 @@ services:
     volumes:
       - grafana_data:/var/lib/grafana
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
     depends_on:
       prometheus:
         condition: service_healthy
@@ -83,6 +84,28 @@ services:
       retries: 5
       start_period: 30s
 
+  # Native Linux host telemetry. Enable explicitly; not meaningful for Docker Desktop hosts.
+  node-exporter:
+    image: prom/node-exporter:v1.8.2
+    restart: unless-stopped
+    pid: host
+    command:
+      - "--path.rootfs=/host"
+      - "--path.procfs=/host/proc"
+      - "--path.sysfs=/host/sys"
+      - "--collector.filesystem.mount-points-exclude=^/(dev|proc|sys|var/lib/docker/.+)($|/)"
+    volumes:
+      - "/:/host:ro,rslave"
+      - "/proc:/host/proc:ro"
+      - "/sys:/host/sys:ro"
+    expose: ["9100"]
+    networks: [monitoring]
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    profiles: ["linux-host-metrics"]
+
+  # Optional container metrics on a compatible Linux Docker Engine.
   cadvisor:
     image: gcr.io/cadvisor/cadvisor:v0.49.1
     restart: unless-stopped
@@ -96,7 +119,7 @@ services:
       - /dev/disk:/dev/disk:ro
     expose: ["8080"]
     networks: [monitoring]
-    profiles: ["linux-host-metrics"]
+    profiles: ["container-metrics"]
 
 networks:
   monitoring:
