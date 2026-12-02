@@ -1,84 +1,90 @@
-# Infrastructure Reliability Kit — portable demo
+# Infrastructure Reliability Kit — Linux-first demo
 
-A local-only monitoring stack for Windows and macOS using Docker Desktop and Docker Compose v2.
+A reproducible monitoring stack for Linux hosts, with a portable core that also runs under Docker Desktop on Windows and macOS.
 
 ## Included
 
 - Prometheus: metrics collection, 15-day local retention and alert rules.
 - Blackbox Exporter: HTTP availability probe for the demo endpoint.
-- Grafana: provisioned Prometheus datasource.
-- Uptime Kuma: optional UI for simple uptime checks.
+- Grafana: provisioned Prometheus datasource and two provisioned dashboards.
+- Uptime Kuma: UI for simple uptime checks.
 - Nginx demo endpoint: harmless target for monitoring.
-- cAdvisor: opt-in container metrics on a compatible Linux Docker Engine.
+- node_exporter: native Linux host metrics (CPU, memory, filesystem, network), enabled with the `linux-host-metrics` profile.
+- cAdvisor: optional container metrics on a compatible Linux Docker Engine, enabled separately with `container-metrics`.
 
 ## Requirements
 
-- Docker Desktop installed and running.
-- Docker Compose v2.
-- At least 4 GB RAM available to Docker Desktop; 6 GB is more comfortable.
+- Linux host with Docker Engine and Docker Compose v2 for the full host-metrics demo.
+- At least 4 GB RAM available to Docker; 6 GB is more comfortable.
 - Internet access on first start to pull images.
+- A unique Grafana admin password in `.env`.
 
-## Quick start
+## Quick start — Linux (recommended)
 
 1. Clone the repository and enter its directory.
-2. Copy .env.example to .env:
-   - PowerShell: `Copy-Item .env.example .env`
-   - macOS: `cp .env.example .env`
-3. Edit .env and replace GRAFANA_PASSWORD with a unique, long random password. Compose refuses to start Grafana if this variable is missing.
-4. Validate and start:
+2. Copy `.env.example` to `.env` and set a unique long random `GRAFANA_PASSWORD`.
+3. Validate and start the full Linux monitoring stack:
 
    ```sh
    docker compose config --quiet
-   docker compose up -d
+   docker compose --profile linux-host-metrics up -d
    docker compose ps
    ```
 
-5. Wait until health checks report healthy, then open:
+4. Wait for health checks and open:
    - Demo: http://localhost:8080
    - Prometheus: http://localhost:9090
    - Grafana: http://localhost:3000
    - Uptime Kuma: http://localhost:3001
 
-Grafana login uses the values in .env. In Prometheus, check Status → Targets; blackbox-demo-web should become UP. Useful queries: `probe_success` and `probe_duration_seconds`.
+Grafana login uses `GRAFANA_USER` and `GRAFANA_PASSWORD` from `.env`. The two dashboards are provisioned automatically:
+- **Linux Host Overview** — CPU, memory, filesystem usage and network throughput.
+- **Service Health** — target availability, probe success and probe duration.
 
-## Health checks and startup order
+In Prometheus, check Status → Targets. Both `blackbox-demo-web` and `linux-node` should become UP. Useful queries: `probe_success`, `probe_duration_seconds`, `node_memory_MemAvailable_bytes`.
 
-Docker health checks are configured for demo-web, Prometheus, Grafana and Uptime Kuma. Grafana waits for Prometheus to become healthy before starting. Blackbox Exporter is started before Prometheus, but does not currently have an in-container health check.
+## Optional container metrics
 
-Inspect health state:
+On a compatible Linux Docker Engine only:
+
+```sh
+docker compose --profile linux-host-metrics --profile container-metrics up -d
+```
+
+cAdvisor requires privileged host access and is deliberately not enabled by default. Do not enable it on shared or untrusted hosts without reviewing its access requirements.
+
+## Windows and macOS
+
+The portable core works with Docker Desktop:
+
+```powershell
+Copy-Item .env.example .env
+# Edit .env and set GRAFANA_PASSWORD
+docker compose config --quiet
+docker compose up -d
+```
+
+On macOS use `cp .env.example .env` instead. Do not enable `linux-host-metrics` or `container-metrics` on Docker Desktop: node_exporter/cAdvisor would report the Docker-managed Linux VM rather than the native Windows/macOS host. The core service-health dashboard remains useful.
+
+## Health checks and operations
+
+Health checks are configured for demo-web, Prometheus, Grafana and Uptime Kuma. Grafana waits for Prometheus to become healthy before starting.
 
 ```sh
 docker compose ps
-docker inspect --format '{{json .State.Health}}' "$(docker compose ps -q prometheus)"
+docker compose logs -f
+docker compose restart
+docker compose down
 ```
 
-The second command is optional and uses the Prometheus container ID returned by Compose.
+`docker compose down` preserves named volumes. To permanently delete monitoring data, `docker compose down -v` is destructive.
 
 ## Safe defaults
 
 - Published ports bind to 127.0.0.1 only.
 - No router changes, public ingress, cloud accounts, customer data, or external alert destinations.
-- .env is ignored by Git; never commit credentials.
-- Set a unique Grafana password in .env before starting.
-- The stack does not modify the host filesystem beyond its project directory and Docker-managed volumes.
-
-## Windows and macOS compatibility
-
-The core stack is portable. Docker Desktop runs Linux containers inside its managed Linux environment on both platforms. cAdvisor therefore reports Docker/Linux VM and container metrics, not a complete native Windows/macOS host inventory.
-
-The optional cAdvisor service is behind the linux-host-metrics profile because its Linux-specific mounts and privileged access are not portable to every Docker Desktop setup. On a compatible Linux Docker Engine, enable it with:
-
-    docker compose --profile linux-host-metrics up -d
-
-On Windows/macOS, leave this profile disabled. The core stack remains supported.
-
-## Operations
-
-    docker compose logs -f
-    docker compose restart
-    docker compose down
-
-`docker compose down` preserves named volumes. To permanently delete monitoring data, `docker compose down -v` is destructive.
+- `.env` is ignored by Git; never commit credentials.
+- The stack does not modify the host filesystem beyond its project directory and Docker-managed volumes. node_exporter mounts host paths read-only.
 
 ## Scope and limitations
 
@@ -88,8 +94,8 @@ The backup/restore workflow is a separate increment (MAIN-808). Docker named vol
 
 ## Troubleshooting
 
-- If a port is busy, change its value in .env.
+- If a port is busy, change its value in `.env`.
 - If Grafana cannot connect, inspect `docker compose ps` and `docker compose logs prometheus grafana`.
 - If the Blackbox target is DOWN, inspect `docker compose logs blackbox demo-web` and verify http://localhost:8080.
-- On Docker Desktop, check its memory and disk allocation.
-- If Grafana fails immediately, verify that .env exists and GRAFANA_PASSWORD is set.
+- If `linux-node` is DOWN, confirm the `linux-host-metrics` profile is enabled and Docker Engine permits read-only host mounts plus host PID namespace.
+- If Grafana fails immediately, verify that `.env` exists and `GRAFANA_PASSWORD` is set.
