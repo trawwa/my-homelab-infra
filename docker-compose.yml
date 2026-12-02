@@ -28,6 +28,8 @@ services:
     depends_on:
       blackbox:
         condition: service_started
+      alertmanager:
+        condition: service_started
     networks: [monitoring]
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/-/healthy"]
@@ -35,6 +37,24 @@ services:
       timeout: 5s
       retries: 3
       start_period: 15s
+
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    restart: unless-stopped
+    command: ["--config.file=/etc/alertmanager/alertmanager.yml", "--storage.path=/alertmanager"]
+    ports:
+      - "127.0.0.1:${ALERTMANAGER_PORT:-9093}:9093"
+    volumes:
+      - ./alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - ./secrets/telegram_bot_token:/run/secrets/telegram_bot_token:ro
+      - alertmanager_data:/alertmanager
+    networks: [monitoring]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9093/-/healthy"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 
   blackbox:
     image: prom/blackbox-exporter:v0.25.0
@@ -127,5 +147,6 @@ networks:
 
 volumes:
   prometheus_data:
+  alertmanager_data:
   grafana_data:
   uptime_kuma_data:
