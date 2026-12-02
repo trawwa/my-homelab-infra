@@ -22,30 +22,45 @@ A local-only monitoring stack for Windows and macOS using Docker Desktop and Doc
 
 1. Clone the repository and enter its directory.
 2. Copy .env.example to .env:
-   - PowerShell: Copy-Item .env.example .env
-   - macOS: cp .env.example .env
-3. Edit .env and set a unique, long Grafana password.
+   - PowerShell: `Copy-Item .env.example .env`
+   - macOS: `cp .env.example .env`
+3. Edit .env and replace GRAFANA_PASSWORD with a unique, long random password. Compose refuses to start Grafana if this variable is missing.
 4. Validate and start:
 
-   docker compose config
+   ```sh
+   docker compose config --quiet
    docker compose up -d
    docker compose ps
+   ```
 
-5. Open:
+5. Wait until health checks report healthy, then open:
    - Demo: http://localhost:8080
    - Prometheus: http://localhost:9090
    - Grafana: http://localhost:3000
    - Uptime Kuma: http://localhost:3001
 
-Grafana login uses the values in .env. In Prometheus, check Status → Targets; blackbox-demo-web should become UP. Useful queries: probe_success and probe_duration_seconds.
+Grafana login uses the values in .env. In Prometheus, check Status → Targets; blackbox-demo-web should become UP. Useful queries: `probe_success` and `probe_duration_seconds`.
+
+## Health checks and startup order
+
+Docker health checks are configured for demo-web, Prometheus, Grafana and Uptime Kuma. Grafana waits for Prometheus to become healthy before starting. Blackbox Exporter is started before Prometheus, but does not currently have an in-container health check.
+
+Inspect health state:
+
+```sh
+docker compose ps
+docker inspect --format '{{json .State.Health}}' "$(docker compose ps -q prometheus)"
+```
+
+The second command is optional and uses the Prometheus container ID returned by Compose.
 
 ## Safe defaults
 
 - Published ports bind to 127.0.0.1 only.
 - No router changes, public ingress, cloud accounts, customer data, or external alert destinations.
 - .env is ignored by Git; never commit credentials.
-- The default Grafana password is a placeholder. Change it before starting.
-- The stack does not modify the host filesystem.
+- Set a unique Grafana password in .env before starting.
+- The stack does not modify the host filesystem beyond its project directory and Docker-managed volumes.
 
 ## Windows and macOS compatibility
 
@@ -63,7 +78,7 @@ On Windows/macOS, leave this profile disabled. The core stack remains supported.
     docker compose restart
     docker compose down
 
-docker compose down preserves named volumes. To permanently delete monitoring data, docker compose down -v is destructive.
+`docker compose down` preserves named volumes. To permanently delete monitoring data, `docker compose down -v` is destructive.
 
 ## Scope and limitations
 
@@ -74,6 +89,7 @@ The backup/restore workflow is a separate increment (MAIN-808). Docker named vol
 ## Troubleshooting
 
 - If a port is busy, change its value in .env.
-- If Grafana cannot connect, inspect docker compose ps and docker compose logs prometheus grafana.
-- If the Blackbox target is DOWN, inspect docker compose logs blackbox demo-web and verify http://localhost:8080.
+- If Grafana cannot connect, inspect `docker compose ps` and `docker compose logs prometheus grafana`.
+- If the Blackbox target is DOWN, inspect `docker compose logs blackbox demo-web` and verify http://localhost:8080.
 - On Docker Desktop, check its memory and disk allocation.
+- If Grafana fails immediately, verify that .env exists and GRAFANA_PASSWORD is set.
