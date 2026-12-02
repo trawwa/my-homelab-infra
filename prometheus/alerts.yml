@@ -1,0 +1,19 @@
+groups:
+  - name: reliability-demo
+    rules:
+      - alert: DemoWebProbeFailed
+        expr: probe_success{job="blackbox-demo-web"} == 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Demo web endpoint is unavailable"
+          description: "Blackbox probe for {{ $labels.instance }} has failed for more than one minute."
+      - alert: PrometheusTargetMissing
+        expr: up == 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Prometheus scrape target is down"
+          description: "Target {{ $labels.job }} / {{ $labels.instance }} is not responding."
