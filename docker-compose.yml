@@ -49,12 +49,6 @@ services:
       - ./secrets/telegram_bot_token:/run/secrets/telegram_bot_token:ro
       - alertmanager_data:/alertmanager
     networks: [monitoring]
-    healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9093/-/healthy"]
-      interval: 15s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
 
   blackbox:
     image: prom/blackbox-exporter:v0.25.0
