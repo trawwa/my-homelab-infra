@@ -91,7 +91,7 @@ jobs:
           for service in demo-web prometheus alertmanager grafana uptime-kuma node-exporter; do
             cid="$(docker compose ps -q "$service")"
             test -n "$cid"
-            if [ "$service" = "node-exporter" ]; then
+            if [ "$service" = "node-exporter" ] || [ "$service" = "alertmanager" ]; then
               state="$(docker inspect --format '{{.State.Status}}' "$cid")"
               echo "$service state=$state"
               test "$state" = running
@@ -140,7 +140,7 @@ jobs:
             for service in demo-web prometheus alertmanager grafana uptime-kuma node-exporter; do
               cid="$(docker compose ps -q "$service")"
               if [ -z "$cid" ]; then ready=0; continue; fi
-              if [ "$service" = "node-exporter" ]; then
+              if [ "$service" = "node-exporter" ] || [ "$service" = "alertmanager" ]; then
                 state="$(docker inspect --format '{{.State.Status}}' "$cid")"
                 [ "$state" = "running" ] || ready=0
               else
