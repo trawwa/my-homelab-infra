@@ -20,6 +20,9 @@ scrape_configs:
         target_label: instance
       - target_label: __address__
         replacement: blackbox:9115
+  - job_name: linux-node
+    static_configs:
+      - targets: ["node-exporter:9100"]
   - job_name: cadvisor
     static_configs:
       - targets: ["cadvisor:8080"]
