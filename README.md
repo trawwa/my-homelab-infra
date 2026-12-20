@@ -1,30 +1,30 @@
-# Infrastructure Reliability Kit — Linux-first demo
+# Infrastructure Reliability Kit — демонстрация для Linux
 
-A reproducible monitoring stack for Linux hosts, with a portable core that also runs under Docker Desktop on Windows and macOS.
+Воспроизводимый стек мониторинга Linux-хостов с переносимым базовым набором, который также запускается через Docker Desktop в Windows и macOS.
 
-## Included
+## Что входит
 
-- Prometheus: metrics collection, 15-day local retention and alert rules.
-- Alertmanager: grouping, repeat suppression and Telegram delivery.
-- Blackbox Exporter: HTTP availability probe for the demo endpoint.
-- Grafana: provisioned Prometheus datasource and two provisioned dashboards.
-- Uptime Kuma: UI for simple uptime checks.
-- Nginx demo endpoint: harmless target for monitoring.
-- node_exporter: native Linux host metrics (CPU, memory, filesystem, network), enabled with the `linux-host-metrics` profile.
-- cAdvisor: optional container metrics on a compatible Linux Docker Engine, enabled separately with `container-metrics`.
+- **Prometheus** — сбор метрик, локальное хранение за 15 дней и правила оповещений.
+- **Alertmanager** — группировка оповещений, подавление повторов и доставка уведомлений в Telegram.
+- **Blackbox Exporter** — HTTP-проверка доступности демонстрационного сервиса.
+- **Grafana** — автоматически настраиваемый источник Prometheus и две панели мониторинга.
+- **Uptime Kuma** — интерфейс для простых проверок доступности.
+- **Nginx demo endpoint** — безопасный тестовый сервис, за которым ведётся наблюдение.
+- **node_exporter** — системные метрики Linux-хоста (CPU, память, файловая система и сеть); включается профилем `linux-host-metrics`.
+- **cAdvisor** — дополнительные метрики контейнеров на совместимом Linux Docker Engine; включается отдельно профилем `container-metrics`.
 
-## Requirements
+## Требования
 
-- Linux host with Docker Engine and Docker Compose v2 for the full host-metrics demo.
-- At least 4 GB RAM available to Docker; 6 GB is more comfortable.
-- Internet access on first start to pull images.
-- A unique Grafana admin password in `.env`.
+- Для полного демонстрационного сценария с метриками хоста: Linux, Docker Engine и Docker Compose v2.
+- Не менее 4 ГБ оперативной памяти, доступной Docker; 6 ГБ будет комфортнее.
+- Подключение к интернету при первом запуске для загрузки образов.
+- Уникальный пароль администратора Grafana в файле `.env`.
 
-## Quick start — Linux (recommended)
+## Быстрый запуск — Linux (рекомендуется)
 
-1. Clone the repository and enter its directory.
-2. Copy `.env.example` to `.env` and set a unique long random `GRAFANA_PASSWORD`.
-3. Prepare the local-only Alertmanager config and token file (required for the stack; token can remain empty if you are not enabling Telegram yet):
+1. Клонируйте репозиторий и перейдите в его каталог.
+2. Скопируйте `.env.example` в `.env` и задайте уникальный длинный случайный пароль в `GRAFANA_PASSWORD`.
+3. Подготовьте локальную конфигурацию Alertmanager и файл токена (это обязательно для запуска стека; токен можно пока оставить пустым, если Telegram ещё не подключён):
 
    ```sh
    mkdir -p alertmanager secrets
@@ -32,8 +32,16 @@ A reproducible monitoring stack for Linux hosts, with a portable core that also 
    : > secrets/telegram_bot_token
    ```
 
-4. To enable Telegram, create a bot with BotFather, obtain the bot token, start a chat with the bot, and obtain your numeric chat ID. Put only the raw token in `secrets/telegram_bot_token` (one line), then edit `alertmanager/alertmanager.yml` and replace `chat_id: 0` with your numeric chat ID. Do not commit either local file.
-5. Validate and start the full Linux monitoring stack:
+4. Чтобы включить Telegram:
+   - создайте бота через BotFather;
+   - получите токен бота;
+   - начните диалог с ботом и получите числовой Chat ID;
+   - поместите только исходный токен в одну строку файла `secrets/telegram_bot_token`;
+   - в `alertmanager/alertmanager.yml` замените `chat_id: 0` на свой числовой Chat ID.
+
+   Не добавляйте эти локальные файлы в Git.
+
+5. Проверьте конфигурацию и запустите полный стек мониторинга Linux:
 
    ```sh
    docker compose config --quiet
@@ -41,92 +49,150 @@ A reproducible monitoring stack for Linux hosts, with a portable core that also 
    docker compose ps
    ```
 
-6. Wait for health checks and open:
-   - Demo: http://localhost:8080
-   - Prometheus: http://localhost:9090
-   - Alertmanager: http://localhost:9093
-   - Grafana: http://localhost:3000
-   - Uptime Kuma: http://localhost:3001
+6. Дождитесь прохождения health checks и откройте:
 
-Grafana login uses `GRAFANA_USER` and `GRAFANA_PASSWORD` from `.env`. The two dashboards are provisioned automatically:
-- **Linux Host Overview** — CPU, memory, filesystem usage and network throughput.
-- **Service Health** — target availability, probe success and probe duration.
+   | Сервис | Адрес |
+   |---|---|
+   | Тестовый сервис | http://localhost:8080 |
+   | Prometheus | http://localhost:9090 |
+   | Alertmanager | http://localhost:9093 |
+   | Grafana | http://localhost:3000 |
+   | Uptime Kuma | http://localhost:3001 |
 
-In Prometheus, check Status → Targets. Both `blackbox-demo-web` and `linux-node` should become UP. Useful queries: `probe_success`, `probe_duration_seconds`, `node_memory_MemAvailable_bytes`.
+Для входа в Grafana используйте `GRAFANA_USER` и `GRAFANA_PASSWORD` из файла `.env`.
 
-## Alert rules and notification behavior
+Две панели Grafana создаются автоматически:
 
-- `DemoWebProbeFailed`: demo HTTP probe fails for 1 minute (critical).
-- `PrometheusTargetMissing`: a non-Prometheus scrape target is down for 2 minutes (warning).
-- `LinuxHostHighCPU`: CPU usage exceeds 90% for 5 minutes (warning).
-- `LinuxHostLowMemory`: memory usage exceeds 90% for 5 minutes (warning).
-- `LinuxHostLowDiskSpace`: filesystem usage exceeds 90% for 5 minutes (critical).
+- **Linux Host Overview** — загрузка CPU, память, использование файловой системы и сетевой трафик.
+- **Service Health** — доступность целей мониторинга, результат и длительность HTTP-проверок.
 
-CPU/RAM/disk rules require the `linux-host-metrics` profile. They remain inactive on Docker Desktop because its node_exporter would describe the Docker-managed Linux VM, not the native Windows/macOS host.
+В Prometheus откройте **Status → Targets**. Цели `blackbox-demo-web` и `linux-node` должны перейти в состояние `UP`.
 
-Alertmanager groups alerts by alert name and instance, waits 30 seconds before the first notification, groups subsequent changes every 5 minutes, and repeats still-firing alerts every 4 hours. Resolved alerts are also sent. Without a valid Telegram token and chat ID, the monitoring stack and alert evaluation still work, but Telegram delivery will fail; check `docker compose logs alertmanager`.
+Полезные PromQL-запросы:
 
-The token file and local Alertmanager config are excluded by `.gitignore`. Never paste bot tokens into Git, issue comments, screenshots, or chat messages. Rotate the token with BotFather if it is exposed.
+- `probe_success`
+- `probe_duration_seconds`
+- `node_memory_MemAvailable_bytes`
 
-## Optional container metrics
+## Правила оповещений и доставка уведомлений
 
-On a compatible Linux Docker Engine only:
+В стек включены следующие правила:
+
+| Правило | Условие | Уровень |
+|---|---|---|
+| `DemoWebProbeFailed` | HTTP-проверка тестового сервиса не проходит 1 минуту | Critical |
+| `PrometheusTargetMissing` | Цель сбора метрик (кроме самого Prometheus) недоступна 2 минуты | Warning |
+| `LinuxHostHighCPU` | Использование CPU выше 90% в течение 5 минут | Warning |
+| `LinuxHostLowMemory` | Использование памяти выше 90% в течение 5 минут | Warning |
+| `LinuxHostLowDiskSpace` | Использование файловой системы выше 90% в течение 5 минут | Critical |
+
+Правила CPU, RAM и диска требуют профиля `linux-host-metrics`. В Docker Desktop они неактивны: запущенный там node_exporter описывал бы Linux-VM, которой управляет Docker, а не собственный хост Windows/macOS.
+
+Alertmanager группирует оповещения по имени правила и экземпляру. Перед первой отправкой ждёт 30 секунд, затем группирует изменения каждые 5 минут и повторяет активные оповещения каждые 4 часа. Уведомления о снятии оповещения также отправляются.
+
+Без корректного Telegram-токена и Chat ID стек мониторинга и вычисление правил продолжают работать, но доставка уведомлений в Telegram завершится ошибкой. Проверить журнал можно командой:
+
+```sh
+docker compose logs alertmanager
+```
+
+Файл токена и локальная конфигурация Alertmanager исключены из Git через `.gitignore`. Никогда не публикуйте токены бота в Git, комментариях к задачам, скриншотах или сообщениях. Если токен стал доступен посторонним, отзовите его и создайте новый через BotFather.
+
+## Дополнительные метрики контейнеров
+
+Только для совместимого Linux Docker Engine:
 
 ```sh
 docker compose --profile linux-host-metrics --profile container-metrics up -d
 ```
 
-cAdvisor requires privileged host access and is deliberately not enabled by default. Do not enable it on shared or untrusted hosts without reviewing its access requirements.
+Для работы cAdvisor требуется привилегированный доступ к хосту. Поэтому он намеренно не включён по умолчанию. Не запускайте его на общих или недоверенных хостах, не проверив предварительно необходимые разрешения.
 
-## Windows and macOS
+## Windows и macOS
 
-The portable core works with Docker Desktop. Prepare the local alerting files first:
+Переносимая базовая часть стека работает через Docker Desktop. Сначала подготовьте локальные файлы для Alertmanager.
+
+### Windows PowerShell
 
 ```powershell
 Copy-Item .env.example .env
 New-Item -ItemType Directory -Force alertmanager, secrets | Out-Null
 Copy-Item alertmanager/alertmanager.example.yml alertmanager/alertmanager.yml
 New-Item -ItemType File -Force secrets/telegram_bot_token | Out-Null
-# Edit .env and set GRAFANA_PASSWORD
-# For Telegram, put the bot token in secrets/telegram_bot_token and edit chat_id in alertmanager/alertmanager.yml
+# Отредактируйте .env и задайте GRAFANA_PASSWORD
+# Для Telegram добавьте токен в secrets/telegram_bot_token
+# и укажите chat_id в alertmanager/alertmanager.yml
 docker compose config --quiet
 docker compose up -d
 ```
 
-On macOS use `cp .env.example .env`, `mkdir -p alertmanager secrets`, `cp alertmanager/alertmanager.example.yml alertmanager/alertmanager.yml`, and `: > secrets/telegram_bot_token`. Do not enable `linux-host-metrics` or `container-metrics` on Docker Desktop: node_exporter/cAdvisor would report the Docker-managed Linux VM rather than the native Windows/macOS host. The core service-health dashboard and HTTP alert remain useful.
-
-## Health checks and operations
-
-Health checks are configured for demo-web, Prometheus, Alertmanager, Grafana and Uptime Kuma. Grafana waits for Prometheus to become healthy before starting.
+### macOS
 
 ```sh
+cp .env.example .env
+mkdir -p alertmanager secrets
+cp alertmanager/alertmanager.example.yml alertmanager/alertmanager.yml
+: > secrets/telegram_bot_token
+# Отредактируйте .env и задайте GRAFANA_PASSWORD
+# Для Telegram добавьте токен в secrets/telegram_bot_token
+# и укажите chat_id в alertmanager/alertmanager.yml
+docker compose config --quiet
+docker compose up -d
+```
+
+В Docker Desktop не включайте профили `linux-host-metrics` и `container-metrics`: node_exporter и cAdvisor будут показывать Linux-VM, которой управляет Docker, а не нативный хост Windows/macOS. Базовая панель состояния сервисов и HTTP-оповещение при этом остаются полезными.
+
+## Проверка состояния и обслуживание
+
+Health checks настроены для demo-web, Prometheus, Alertmanager, Grafana и Uptime Kuma. Grafana ожидает, пока Prometheus станет доступен, прежде чем запускаться.
+
+Полезные команды:
+
+```sh
+# Состояние контейнеров
 docker compose ps
+
+# Логи всех сервисов
 docker compose logs -f
+
+# Логи Alertmanager
 docker compose logs -f alertmanager
+
+# Перезапуск
 docker compose restart
+
+# Остановка
 docker compose down
 ```
 
-`docker compose down` preserves named volumes. To permanently delete monitoring data, `docker compose down -v` is destructive.
+Команда `docker compose down` сохраняет именованные тома. Команда `docker compose down -v` удаляет их и является разрушительной: вместе с томами будут удалены сохранённые данные мониторинга.
 
-## Safe defaults
+## Безопасные настройки по умолчанию
 
-- Published ports bind to 127.0.0.1 only.
-- No router changes, public ingress, cloud accounts, customer data, or external alert destinations.
-- `.env`, `alertmanager/alertmanager.yml`, and `secrets/telegram_bot_token` are ignored by Git; never commit credentials.
-- The stack does not modify the host filesystem beyond its project directory and Docker-managed volumes. node_exporter mounts host paths read-only.
+- Опубликованные порты привязаны только к `127.0.0.1`.
+- Не требуются изменения настроек роутера, публичный входящий доступ, облачные аккаунты, клиентские данные или внешние адресаты уведомлений.
+- Файлы `.env`, `alertmanager/alertmanager.yml` и `secrets/telegram_bot_token` исключены из Git. Не добавляйте в репозиторий учётные данные и секреты.
+- Стек не изменяет файловую систему хоста за пределами каталога проекта и томов, которыми управляет Docker. node_exporter подключает пути хоста только для чтения.
 
-## Scope and limitations
+## Назначение и ограничения
 
-This is a monitoring-demo increment (MAIN-807/MAIN-843), not a production monitoring service. It has no high availability, external persistence, or 24/7 operational guarantee. Telegram delivery requires user-supplied local credentials and must be tested in the target environment.
+Это демонстрационный инкремент мониторинга (MAIN-807/MAIN-843), а не готовый production-сервис мониторинга.
 
-The backup/restore workflow is a separate increment (MAIN-808). Docker named volumes are not backups.
+В текущей реализации нет:
 
-## Troubleshooting
+- высокой доступности;
+- внешнего постоянного хранилища метрик;
+- гарантии круглосуточной эксплуатации и поддержки (24/7 SLA).
 
-- If a port is busy, change its value in `.env`.
-- If Grafana cannot connect, inspect `docker compose ps` and `docker compose logs prometheus grafana`.
-- If Telegram notifications fail, check that the token file contains the raw bot token, `chat_id` is numeric, and the bot has been started in the target chat; then inspect `docker compose logs alertmanager`.
-- If the Blackbox target is DOWN, inspect `docker compose logs blackbox demo-web` and verify http://localhost:8080.
-- If `linux-node` is DOWN, confirm the `linux-host-metrics` profile is enabled and Docker Engine permits read-only host mounts plus host PID namespace.
-- If Grafana fails immediately, verify that `.env` exists and `GRAFANA_PASSWORD` is set.
+Доставку уведомлений в Telegram необходимо отдельно настроить с помощью локальных учётных данных и проверить в целевом окружении.
+
+Сценарий резервного копирования и восстановления разрабатывается отдельно (MAIN-808). **Именованные тома Docker сами по себе не являются резервными копиями.**
+
+## Устранение неполадок
+
+- **Порт занят.** Измените его значение в `.env`.
+- **Grafana не подключается к Prometheus.** Проверьте `docker compose ps`, затем выполните `docker compose logs prometheus grafana`.
+- **Не приходят уведомления Telegram.** Убедитесь, что файл содержит исходный токен бота без дополнительных символов, `chat_id` является числом, а бот уже запущен в нужном чате. Затем проверьте `docker compose logs alertmanager`.
+- **Blackbox показывает DOWN.** Проверьте `docker compose logs blackbox demo-web` и доступность http://localhost:8080.
+- **Цель linux-node показывает DOWN.** Убедитесь, что включён профиль `linux-host-metrics`, а Docker Engine разрешает подключение путей хоста только для чтения и использование пространства процессов хоста.
+- **Grafana сразу завершается с ошибкой.** Проверьте наличие файла `.env` и заданное значение `GRAFANA_PASSWORD`.
