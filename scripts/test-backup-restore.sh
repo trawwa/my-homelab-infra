@@ -18,14 +18,14 @@ cp "$ROOT/scripts/backup-demo.sh" "$ROOT/scripts/restore-demo.sh" "$WORK/source/
 BACKUP="$WORK/backups"
 (
   cd "$WORK/source"
-  ./scripts/backup-demo.sh "$BACKUP"
+  sh scripts/backup-demo.sh "$BACKUP"
 )
 ARCHIVE=$(find "$BACKUP" -type f -name 'irk-demo-*.tar.gz' | head -n 1)
 [ -n "$ARCHIVE" ]
 
 (
   cd "$WORK/source"
-  ./scripts/restore-demo.sh "$ARCHIVE" "$WORK/restored"
+  sh scripts/restore-demo.sh "$ARCHIVE" "$WORK/restored"
 )
 
 diff -ru "$WORK/source/demo-site" "$WORK/restored/demo-site"
